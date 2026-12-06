@@ -1,4 +1,6 @@
 list(APPEND CFG_CMD COMMAND
+    # Prefer the staged zlib and Brotli over any host copies exposed by the dev shell.
+    ${CMAKE_COMMAND} -E env "PKG_CONFIG_PATH=${STAGING_DIR}/lib/pkgconfig"
     ${MESON_SETUP} --default-library=$<IF:$<BOOL:${MONOLIBTIC}>,static,shared>
     -Derror_strings=$<IF:$<STREQUAL:${CMAKE_BUILD_TYPE},Debug>,true,false>
     -Dbrotli=enabled
