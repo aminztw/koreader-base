@@ -23,6 +23,8 @@ list(APPEND PATCH_FILES
     svg_font_size.patch
     # Open font files from @font-face css rules
     font_face.patch
+    # Add support for <ruby> furigana annotation in HTML documents.
+    ruby-support.patch
 )
 
 # Remove unnecessary vendored thirdparty libraries.

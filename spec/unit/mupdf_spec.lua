@@ -265,6 +265,86 @@ describe("mupdf module", function()
         doc:close()
     end)
 
+    describe("ruby annotations", function()
+        -- Two adjacent <ruby> elements surrounded by plain text, with Latin
+        -- placeholders, so no CJK font is needed. The serif family resolves
+        -- to a NimbusRom font shipped with the base test data, and the large
+        -- base size keeps the 0.5em annotations on thick enough strokes that
+        -- the ink below does not depend on one rasterizer's antialiasing.
+        local function open_ruby_page()
+            local doc = M.openDocumentFromText([[
+            <html>
+              <head>
+                <title>Ruby</title>
+              </head>
+              <body>
+                <p style="font-family:serif;font-size:32px">pre <ruby>AB<rt>x</rt></ruby> <ruby>CD<rt>y</rt></ruby> post</p>
+              </body>
+            </html>]], "html", "spec/base/unit/data")
+            doc:setColorRendering(true)
+            return doc, doc:openPage(1)
+        end
+
+        local function words_of(page)
+            local words = {}
+            for _, line in ipairs(page:getPageText()) do
+                for _, word in ipairs(line) do
+                    table.insert(words, word.word)
+                end
+            end
+            return words
+        end
+
+        it("should extract the surrounding and base text, without the annotations", function()
+            local doc, page = open_ruby_page()
+            assert.is.same({ "pre", "AB", "CD", "post" }, words_of(page))
+            page:close()
+            doc:close()
+        end)
+
+        it("should draw the annotations above the base text", function()
+            local BB = require("ffi/blitbuffer")
+            local doc, page = open_ruby_page()
+            local dc = require("ffi/drawcontext").new()
+            local bb = BB.new(800, 600, BB.TYPE_BBRGB24)
+            page:draw(dc, bb, 0, 0)
+
+            local by_word = {}
+            for _, line in ipairs(page:getPageText()) do
+                for _, word in ipairs(line) do
+                    by_word[word.word] = word
+                end
+            end
+
+            -- Count the inked pixels in the band directly above a word's box.
+            local function ink_above(word)
+                local h = word.y1 - word.y0
+                local n = 0
+                for y = math.floor(word.y0 - h), math.ceil(word.y0) - 1 do
+                    for x = math.floor(word.x0), math.ceil(word.x1) - 1 do
+                        if x >= 0 and y >= 0 and x < bb:getWidth() and y < bb:getHeight() then
+                        local c = bb:getPixel(x, y):getColorRGB24()
+                        if c.r < 0xE0 and c.g < 0xE0 and c.b < 0xE0 then
+                            n = n + 1
+                        end
+                        end
+                    end
+                end
+                return n
+            end
+
+            -- The annotations are drawn above their base words…
+            assert.True(ink_above(by_word.AB) > 0)
+            assert.True(ink_above(by_word.CD) > 0)
+            -- …and nothing is drawn above the plain words of the same line.
+            assert.equals(ink_above(by_word.pre), 0)
+            assert.equals(ink_above(by_word.post), 0)
+
+            page:close()
+            doc:close()
+        end)
+    end)
+
     describe("page text words", function()
         -- The fixture draws the text "ABCD" with a ToUnicode map that decodes
         -- it as かな漢字, so the CJK word splitting is tested without
