@@ -559,7 +559,7 @@ index 5bedf4b..14d9a52 100644
  		return box;
  
  	if (box->type == BOX_INLINE && !box->stop)
-@@ -1160,6 +1162,31 @@ static fz_html_box *gen2_inline(fz_context *ctx, struct genstate *g, fz_html_box
+@@ -1160,6 +1162,55 @@ static fz_html_box *gen2_inline(fz_context *ctx, struct genstate *g, fz_html_box
  	return this_box;
  }
  
@@ -571,6 +571,7 @@ index 5bedf4b..14d9a52 100644
 +{
 +	fz_html_box *this_box;
 +	fz_html_box *flow_box;
++	int bsp;
 +
 +	if (display == DIS_NONE)
 +		return;
@@ -579,19 +580,42 @@ index 5bedf4b..14d9a52 100644
 +	this_box = new_box(ctx, g, node, BOX_RUBY, style);
 +	append_box(ctx, root_box, this_box);
 +
-+	/* Generate the ruby's contents into its own flow list. */
++	/* Flush pending whitespace into the enclosing flow and insert a UAX#14
++	 * soft break before the ruby unit when allowed (treating the ruby unit
++	 * as ideographic ID so consecutive <ruby> units wrap cleanly while
++	 * keeping opening punctuation attached). */
++	flow_box = find_flow_encloser(ctx, this_box->up);
++	flush_space(ctx, flow_box, 0, g);
++	bsp = this_box->style->white_space & WS_ALLOW_BREAK_SPACE;
++	if (bsp && !g->at_bol && g->last_brk_cls >= 0 && g->last_brk_cls <= UCDN_LINEBREAK_CLASS_ZWJ)
++	{
++		if (pairbrk[g->last_brk_cls][UCDN_LINEBREAK_CLASS_ID] == '_')
++			add_flow_sbreak(ctx, g->pool, flow_box, this_box);
++	}
++
++	/* Generate the ruby's contents into its own isolated flow list without
++	 * leaking whitespace or line-break state into the enclosing flow. */
++	g->at_bol = 1;
++	g->emit_white = NULL;
++	g->last_brk_cls = UCDN_LINEBREAK_CLASS_WJ;
 +	gen2_children(ctx, g, this_box, node, match);
++
++	/* Mark the enclosing flow as having emitted ideographic content so a
++	 * following <ruby> or CJK char can wrap while closing/pause punctuation
++	 * stays attached (ID+CL/NS -> '^'). */
++	g->emit_white = NULL;
++	g->at_bol = 0;
++	g->last_brk_cls = UCDN_LINEBREAK_CLASS_ID;
 +
 +	/* Add one unbreakable flow node to the enclosing flow box (start from
 +	 * our parent: the ruby box is a flow encloser for its own contents). */
-+	flow_box = find_flow_encloser(ctx, this_box->up);
 +	(void)add_flow(ctx, g->pool, flow_box, this_box, FLOW_RUBY, 0);
 +}
 +
  static void gen2_break(fz_context *ctx, struct genstate *g, fz_html_box *root_box, fz_xml *node)
  {
  	fz_html_box *this_box;
-@@ -1629,6 +1656,10 @@ static void gen2_children(fz_context *ctx, struct genstate *g, fz_html_box *root
+@@ -1629,6 +1680,10 @@ static void gen2_children(fz_context *ctx, struct genstate *g, fz_html_box *root
  						gen2_tag(ctx, g, root_box, node, &match, display, &style);
  				}
  			}
@@ -602,7 +626,7 @@ index 5bedf4b..14d9a52 100644
  			else
  			{
  				gen2_tag(ctx, g, root_box, node, &match, display, &style);
-@@ -1833,7 +1864,8 @@ static void fragment_cb(const uint32_t *fragment,
+@@ -1833,7 +1888,8 @@ static void fragment_cb(const uint32_t *fragment,
  			len = 1;
  		}
  		else if (data->flow->type == FLOW_BREAK || data->flow->type == FLOW_SBREAK ||
@@ -612,7 +636,7 @@ index 5bedf4b..14d9a52 100644
  		{
  			len = 0;
  		}
-@@ -2633,6 +2665,7 @@ fz_debug_html_flow(fz_context *ctx, fz_html_flow *flow, int level)
+@@ -2633,6 +2689,7 @@ fz_debug_html_flow(fz_context *ctx, fz_html_flow *flow, int level)
  		case FLOW_BREAK: printf("break"); break;
  		case FLOW_IMAGE: printf("image"); break;
  		case FLOW_ANCHOR: printf("anchor"); break;
@@ -620,7 +644,7 @@ index 5bedf4b..14d9a52 100644
  		}
  		printf(" script=%d", flow->script);
  		// printf(" y=%g x=%g w=%g", flow->y, flow->x, flow->w);
-@@ -2706,6 +2739,7 @@ fz_debug_html_box(fz_context *ctx, fz_html_box *box, int level)
+@@ -2706,6 +2763,7 @@ fz_debug_html_box(fz_context *ctx, fz_html_box *box, int level)
  		case BOX_BLOCK: printf("block"); break;
  		case BOX_FLOW: printf("flow"); break;
  		case BOX_INLINE: printf("inline"); break;
@@ -628,7 +652,7 @@ index 5bedf4b..14d9a52 100644
  		case BOX_TABLE: printf("table"); break;
  		case BOX_TABLE_ROW: printf("table-row"); break;
  		case BOX_TABLE_CELL: printf("table-cell"); break;
-@@ -2768,7 +2802,7 @@ fz_debug_html_box(fz_context *ctx, fz_html_box *box, int level)
+@@ -2768,7 +2826,7 @@ fz_debug_html_box(fz_context *ctx, fz_html_box *box, int level)
  
  		if (box->down)
  			fz_debug_html_box(ctx, box->down, level + 1);
