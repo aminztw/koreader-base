@@ -91,12 +91,12 @@ end
 -- it does not imply that every glyph has a vertical alternate, or that a
 -- particular shaping run enabled the feature.
 function hb_face_t:hasVerticalFeatures()
-    local count = ffi.new("unsigned[1]", 0)
-    hb.hb_ot_layout_table_get_feature_tags(self, HB.HB_OT_TAG_GSUB, 0, count, nil)
-    if count[0] == 0 then
+    local total = hb.hb_ot_layout_table_get_feature_tags(self, HB.HB_OT_TAG_GSUB, 0, nil, nil)
+    if total == 0 then
         return false, false
     end
-    local tags = ffi.new("hb_tag_t[?]", count[0])
+    local count = ffi.new("unsigned[1]", total)
+    local tags = ffi.new("hb_tag_t[?]", total)
     hb.hb_ot_layout_table_get_feature_tags(self, HB.HB_OT_TAG_GSUB, 0, count, tags)
     local has_vert, has_vrt2 = false, false
     for i = 0, count[0] - 1 do
