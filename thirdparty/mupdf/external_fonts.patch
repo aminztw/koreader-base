@@ -131,7 +131,7 @@ index 9b359df85..3e883a9b8 100644
  /*
  	Base 14 PDF fonts from URW.
  	Noto fonts from Google.
-@@ -555,3 +559,131 @@ fz_lookup_script_name(fz_context *ctx, int script, int language)
+@@ -555,3 +559,146 @@ fz_lookup_script_name(fz_context *ctx, int script, int language)
  	default: return fz_lookup_noto_stem_from_script(ctx, script, language);
  	}
  }
@@ -155,6 +155,21 @@ index 9b359df85..3e883a9b8 100644
 +	}
 +	snprintf(filename, len, "%s/%s", fontdir, name);
 +	return filename;
++}
++
++static char *
++get_cjk_font_file(void)
++{
++	char *filename = get_font_file("noto/NotoSansCJKtc-Regular.otf");
++	if (filename) {
++		FILE *f = fopen(filename, "rb");
++		if (f) {
++			fclose(f);
++			return filename;
++		}
++		free(filename);
++	}
++	return get_font_file("noto/NotoSansCJKsc-Regular.otf");
 +}
 +
 +char *
@@ -234,7 +249,7 @@ index 9b359df85..3e883a9b8 100644
 +char *
 +fz_lookup_cjk_font_from_file(fz_context *ctx, int registry, int serif, int wmode)
 +{
-+	return get_font_file("noto/NotoSansCJKsc-Regular.otf");
++	return get_cjk_font_file();
 +}
 +
 +const unsigned char *
@@ -250,7 +265,7 @@ index 9b359df85..3e883a9b8 100644
 +	char *filename;
 +	fz_font *font;
 +
-+	filename = get_font_file("noto/NotoSansCJKsc-Regular.otf");
++	filename = get_cjk_font_file();
 +	font = fz_new_font_from_file(ctx, NULL, filename, 0, 1);
 +	free(filename);
 +	return font;
